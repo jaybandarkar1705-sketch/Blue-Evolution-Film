@@ -19,9 +19,14 @@ export function Hero() {
     <section
       id="home"
       aria-label="Blue Evolution Films Studio Hero"
-      className="relative h-[100svh] min-h-[640px] w-full overflow-hidden bg-[#080808]"
+      className="relative h-[100svh] min-h-[600px] w-full overflow-hidden bg-[#080808] sm:min-h-[640px]"
     >
-      <VolumetricStudio>
+      <VolumetricStudio className="h-full w-full">
+        {/* Subtle readability scrim behind center typography while preserving volumetric beams */}
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_center,rgba(8,8,8,0.52)_0%,rgba(8,8,8,0.2)_48%,transparent_76%)]"
+        />
         <div className="relative mx-auto flex h-full max-w-7xl flex-col items-center justify-center px-5 pt-16 pb-20 text-center sm:px-8 lg:px-10">
           {/* Phase 1 — Subtle Dark Intro Studio Pulse (exits cleanly before Phase 3) */}
           {!prefersReducedMotion && (
@@ -64,7 +69,7 @@ export function Hero() {
             delay={prefersReducedMotion ? 0 : 0.58}
             staggerDelay={0.1}
             lines={['BLUE EVOLUTION', 'FILMS']}
-            className="font-display text-4xl font-light uppercase leading-[0.95] tracking-[0.06em] text-[#F5F3EF] sm:text-6xl md:text-7xl lg:text-[5.5rem] xl:text-[6.5rem]"
+            className="font-display text-[clamp(2rem,8.5vw,6.5rem)] font-light uppercase leading-[0.95] tracking-[0.06em] text-[#F5F3EF]"
           />
 
           {/* Phase 3 — Primary Tagline */}
@@ -90,13 +95,13 @@ export function Hero() {
               delay: prefersReducedMotion ? 0 : 1.08,
               ease: CINEMATIC_EASE,
             }}
-            className="mt-5 max-w-xl space-y-1.5 text-sm leading-relaxed text-[#F5F3EF]/75 sm:text-base"
+            className="mt-5 max-w-xl space-y-1.5 text-sm leading-relaxed text-[#F5F3EF]/85 drop-shadow-[0_1px_12px_rgba(8,8,8,0.85)] sm:text-base"
           >
             <p>
               We transform ideas into powerful visual stories through creativity,
               technology and cinematic storytelling.
             </p>
-            <p className="text-xs tracking-wide text-[#858585] sm:text-sm">
+            <p className="text-xs tracking-wide text-[#F5F3EF]/65 sm:text-sm">
               Creating music videos, short films, web series and cinematic experiences.
             </p>
           </motion.div>

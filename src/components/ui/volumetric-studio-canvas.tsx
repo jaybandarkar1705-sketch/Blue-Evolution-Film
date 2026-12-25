@@ -5,40 +5,56 @@ import * as THREE from 'three'
 interface SpotConfig {
   id: string
   position: [number, number, number]
+  mobilePosition: [number, number, number]
   target: [number, number, number]
+  mobileTarget: [number, number, number]
   color: string
   beamOpacity: number
+  mobileBeamOpacity: number
   igniteAt: number
   maxIntensity: number
+  mobileLight: boolean
 }
 
 const STUDIO_SPOTS: SpotConfig[] = [
   {
     id: 'center-key',
-    position: [0, 5.0, -0.6],
-    target: [0, -1.65, 0.2],
+    position: [0, 5.5, -0.8],
+    mobilePosition: [0, 5.7, -0.8],
+    target: [0, -1.7, 0.2],
+    mobileTarget: [0, -1.85, 0.2],
     color: '#F5E4C6',
-    beamOpacity: 0.48,
+    beamOpacity: 0.42,
+    mobileBeamOpacity: 0.36,
     igniteAt: 0.12,
     maxIntensity: 78,
+    mobileLight: true,
   },
   {
     id: 'left-rim',
-    position: [-3.15, 4.75, -1.4],
-    target: [-1.15, -1.65, 0.1],
+    position: [-2.35, 5.3, -1.4],
+    mobilePosition: [-1.95, 5.5, -1.5],
+    target: [-0.95, -1.7, 0.1],
+    mobileTarget: [-0.8, -1.85, 0.1],
     color: '#C5A46D',
     beamOpacity: 0.36,
+    mobileBeamOpacity: 0.3,
     igniteAt: 0.38,
-    maxIntensity: 56,
+    maxIntensity: 58,
+    mobileLight: false,
   },
   {
     id: 'right-fill',
-    position: [3.15, 4.75, -1.4],
-    target: [1.15, -1.65, 0.1],
+    position: [2.35, 5.3, -1.4],
+    mobilePosition: [1.95, 5.5, -1.5],
+    target: [0.95, -1.7, 0.1],
+    mobileTarget: [0.8, -1.85, 0.1],
     color: '#B8CBE0',
-    beamOpacity: 0.28,
+    beamOpacity: 0.3,
+    mobileBeamOpacity: 0.26,
     igniteAt: 0.62,
-    maxIntensity: 44,
+    maxIntensity: 48,
+    mobileLight: false,
   },
 ]
 
@@ -84,35 +100,40 @@ const BEAM_FRAGMENT_SHADER = `
     float edgeSoftness = pow(fresnel, 1.9);
 
     float topFade = smoothstep(1.0, 0.86, vUv.y);
-    float bottomFade = smoothstep(0.0, 0.52, vUv.y);
+    float bottomFade = smoothstep(0.0, 0.48, vUv.y);
     float axial = topFade * bottomFade;
 
     // Subtle atmospheric studio haze waves drifting down the cone
     float haze = 0.88 + 0.12 * sin(vUv.y * 8.0 - uTime * 0.55) * cos(vUv.x * 6.2831 + uTime * 0.2);
 
     float alpha = edgeSoftness * axial * haze * uOpacity * uIntensity;
-    gl_FragColor = vec4(uColor, clamp(alpha, 0.0, 0.62));
+    gl_FragColor = vec4(uColor, clamp(alpha, 0.0, 0.52));
   }
 `
 
 interface VolumetricBeamProps {
   config: SpotConfig
   elapsedRef: React.MutableRefObject<number>
+  isMobile: boolean
 }
 
-function VolumetricBeam({ config, elapsedRef }: VolumetricBeamProps) {
+function VolumetricBeam({ config, elapsedRef, isMobile }: VolumetricBeamProps) {
   const spotRef = useRef<THREE.SpotLight>(null)
   const materialRef = useRef<THREE.ShaderMaterial>(null)
 
+  const spotPosition = isMobile ? config.mobilePosition : config.position
+  const spotTarget = isMobile ? config.mobileTarget : config.target
+  const targetBeamOpacity = isMobile ? config.mobileBeamOpacity : config.beamOpacity
+
   const targetObject = useMemo(() => {
     const obj = new THREE.Object3D()
-    obj.position.set(...config.target)
+    obj.position.set(spotTarget[0], spotTarget[1], spotTarget[2])
     return obj
-  }, [config.target])
+  }, [spotTarget])
 
   const { beamPosition, beamQuaternion, coneLength } = useMemo(() => {
-    const start = new THREE.Vector3(...config.position)
-    const end = new THREE.Vector3(...config.target)
+    const start = new THREE.Vector3(...spotPosition)
+    const end = new THREE.Vector3(...spotTarget)
     const dir = new THREE.Vector3().subVectors(end, start)
     const length = dir.length()
     const mid = new THREE.Vector3().addVectors(start, end).multiplyScalar(0.5)
@@ -125,16 +146,16 @@ function VolumetricBeam({ config, elapsedRef }: VolumetricBeamProps) {
       beamQuaternion: quat,
       coneLength: length,
     }
-  }, [config.position, config.target])
+  }, [spotPosition, spotTarget])
 
   const initialUniforms = useMemo(
     () => ({
       uColor: { value: new THREE.Color(config.color) },
       uIntensity: { value: 0 },
       uTime: { value: 0 },
-      uOpacity: { value: config.beamOpacity },
+      uOpacity: { value: targetBeamOpacity },
     }),
-    [config.beamOpacity, config.color]
+    [config.color, targetBeamOpacity]
   )
 
   useEffect(() => {
@@ -154,6 +175,7 @@ function VolumetricBeam({ config, elapsedRef }: VolumetricBeamProps) {
     if (mat) {
       mat.uniforms.uIntensity.value = level * gentleBreathe
       mat.uniforms.uTime.value = clock.elapsedTime
+      mat.uniforms.uOpacity.value = targetBeamOpacity
     }
 
     if (spotRef.current) {
@@ -161,31 +183,45 @@ function VolumetricBeam({ config, elapsedRef }: VolumetricBeamProps) {
     }
   })
 
+  // Reduce geometry segments & extra PBR light calculations on mobile GPUs
+  const housingSegments = isMobile ? 10 : 16
+  const coneSegments = isMobile ? 20 : 40
+  const shouldMountSpotLight = !isMobile || config.mobileLight
+
   return (
     <group>
-      <primitive object={targetObject} />
-      <spotLight
-        ref={spotRef}
-        position={config.position}
-        color={config.color}
-        angle={0.44}
-        penumbra={0.85}
-        distance={15}
-        decay={1.45}
-        intensity={0}
-      />
+      {shouldMountSpotLight && (
+        <>
+          <primitive object={targetObject} />
+          <spotLight
+            ref={spotRef}
+            position={spotPosition}
+            color={config.color}
+            angle={isMobile ? 0.54 : 0.44}
+            penumbra={0.85}
+            distance={16}
+            decay={1.45}
+            intensity={0}
+          />
+        </>
+      )}
 
-      <mesh position={config.position}>
-        <cylinderGeometry args={[0.14, 0.24, 0.28, 16]} />
+      <mesh position={spotPosition}>
+        <cylinderGeometry args={[0.14, 0.24, 0.28, housingSegments]} />
         <meshStandardMaterial color="#141414" roughness={0.6} metalness={0.8} />
       </mesh>
-      <mesh position={[config.position[0], config.position[1] - 0.15, config.position[2]]} rotation={[Math.PI / 2, 0, 0]}>
-        <circleGeometry args={[0.16, 20]} />
-        <meshBasicMaterial color={config.color} transparent opacity={0.85} />
+      <mesh
+        position={[spotPosition[0], spotPosition[1] - 0.15, spotPosition[2]]}
+        rotation={[Math.PI / 2, 0, 0]}
+      >
+        <circleGeometry args={[0.14, housingSegments]} />
+        <meshBasicMaterial color={config.color} transparent opacity={0.75} />
       </mesh>
 
       <mesh position={beamPosition} quaternion={beamQuaternion}>
-        <cylinderGeometry args={[0.16, 2.5, coneLength, 40, 1, true]} />
+        <cylinderGeometry
+          args={[0.16, isMobile ? 1.95 : 2.35, coneLength, coneSegments, 1, true]}
+        />
         <shaderMaterial
           ref={materialRef}
           uniforms={initialUniforms}
@@ -201,13 +237,20 @@ function VolumetricBeam({ config, elapsedRef }: VolumetricBeamProps) {
   )
 }
 
-function StudioDust({ elapsedRef }: { elapsedRef: React.MutableRefObject<number> }) {
+function StudioDust({
+  elapsedRef,
+  isMobile,
+}: {
+  elapsedRef: React.MutableRefObject<number>
+  isMobile: boolean
+}) {
   const pointsRef = useRef<THREE.Points>(null)
   const materialRef = useRef<THREE.PointsMaterial>(null)
 
   const positions = useMemo(() => {
-    const count = 90
+    const count = isMobile ? 28 : 90
     const arr = new Float32Array(count * 3)
+    const spreadX = isMobile ? 5.2 : 9.5
     for (let i = 0; i < count; i++) {
       const seedA = Math.sin(i * 12.9898) * 43758.5453
       const seedB = Math.sin(i * 78.233) * 43758.5453
@@ -216,12 +259,12 @@ function StudioDust({ elapsedRef }: { elapsedRef: React.MutableRefObject<number>
       const randB = seedB - Math.floor(seedB)
       const randC = seedC - Math.floor(seedC)
 
-      arr[i * 3] = (randA - 0.5) * 9.5
+      arr[i * 3] = (randA - 0.5) * spreadX
       arr[i * 3 + 1] = randB * 5.2 - 1.4
-      arr[i * 3 + 2] = (randC - 0.5) * 4.5
+      arr[i * 3 + 2] = (randC - 0.5) * 4.0
     }
     return arr
-  }, [])
+  }, [isMobile])
 
   useFrame(({ clock }) => {
     if (pointsRef.current) {
@@ -229,8 +272,8 @@ function StudioDust({ elapsedRef }: { elapsedRef: React.MutableRefObject<number>
       pointsRef.current.position.y = Math.sin(clock.elapsedTime * 0.25) * 0.08
     }
     if (materialRef.current) {
-      const reveal = Math.min(1, Math.max(0, (elapsedRef.current - 0.9) / 1.2))
-      materialRef.current.opacity = 0.22 * reveal
+      const reveal = Math.min(1, Math.max(0, (elapsedRef.current - 0.7) / 1.0))
+      materialRef.current.opacity = (isMobile ? 0.22 : 0.22) * reveal
     }
   })
 
@@ -242,7 +285,7 @@ function StudioDust({ elapsedRef }: { elapsedRef: React.MutableRefObject<number>
       <pointsMaterial
         ref={materialRef}
         color="#E9D6B5"
-        size={0.032}
+        size={isMobile ? 0.036 : 0.032}
         sizeAttenuation
         transparent
         opacity={0}
@@ -253,7 +296,13 @@ function StudioDust({ elapsedRef }: { elapsedRef: React.MutableRefObject<number>
   )
 }
 
-function StudioRig({ onLightingReady }: { onLightingReady?: () => void }) {
+function StudioRig({
+  isMobile,
+  onLightingReady,
+}: {
+  isMobile: boolean
+  onLightingReady?: () => void
+}) {
   const rigGroupRef = useRef<THREE.Group>(null)
   const elapsedRef = useRef(0)
   const readyNotifiedRef = useRef(false)
@@ -268,8 +317,23 @@ function StudioRig({ onLightingReady }: { onLightingReady?: () => void }) {
     }
 
     if (rigGroupRef.current) {
-      const targetRotY = -state.pointer.x * 0.045
-      const targetRotX = state.pointer.y * 0.02
+      // Smoothly pull stage deeper on mobile portrait screens without tearing down WebGL
+      const targetZ = isMobile ? -1.8 : 0
+      const targetY = isMobile ? -0.15 : 0
+      rigGroupRef.current.position.z = THREE.MathUtils.lerp(
+        rigGroupRef.current.position.z,
+        targetZ,
+        0.12
+      )
+      rigGroupRef.current.position.y = THREE.MathUtils.lerp(
+        rigGroupRef.current.position.y,
+        targetY,
+        0.12
+      )
+
+      // Subtle pointer parallax only on desktop pointer devices
+      const targetRotY = isMobile ? 0 : -state.pointer.x * 0.045
+      const targetRotX = isMobile ? 0 : state.pointer.y * 0.02
       rigGroupRef.current.rotation.y = THREE.MathUtils.lerp(
         rigGroupRef.current.rotation.y,
         targetRotY,
@@ -286,19 +350,24 @@ function StudioRig({ onLightingReady }: { onLightingReady?: () => void }) {
   return (
     <>
       <color attach="background" args={['#080808']} />
-      <fog attach="fog" args={['#080808', 6, 17]} />
+      <fog attach="fog" args={['#080808', 6, 20]} />
 
-      <ambientLight intensity={0.06} color="#1a1a1a" />
+      <ambientLight intensity={0.08} color="#1a1a1a" />
 
       <group ref={rigGroupRef}>
         {STUDIO_SPOTS.map((spot) => (
-          <VolumetricBeam key={spot.id} config={spot} elapsedRef={elapsedRef} />
+          <VolumetricBeam
+            key={spot.id}
+            config={spot}
+            elapsedRef={elapsedRef}
+            isMobile={isMobile}
+          />
         ))}
 
-        <StudioDust elapsedRef={elapsedRef} />
+        <StudioDust elapsedRef={elapsedRef} isMobile={isMobile} />
 
-        <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, -1.65, 0]}>
-          <planeGeometry args={[28, 20]} />
+        <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, -1.75, 0]}>
+          <planeGeometry args={[30, 22]} />
           <meshStandardMaterial color="#121212" roughness={0.68} metalness={0.28} />
         </mesh>
       </group>
@@ -308,23 +377,44 @@ function StudioRig({ onLightingReady }: { onLightingReady?: () => void }) {
 
 export default function VolumetricStudioCanvas({
   isVisible,
+  isMobile,
   onLightingReady,
+  onContextLost,
 }: {
   isVisible: boolean
+  isMobile: boolean
   onLightingReady?: () => void
+  onContextLost?: () => void
 }) {
   return (
     <Canvas
-      dpr={[1, 1.5]}
+      className="h-full w-full"
+      dpr={isMobile ? [1, 1] : [1, 1.5]}
       frameloop={isVisible ? 'always' : 'never'}
-      camera={{ position: [0, 1.55, 8.2], fov: 42, near: 0.1, far: 40 }}
+      camera={{
+        position: [0, 1.55, 8.2],
+        fov: 45,
+        near: 0.1,
+        far: 45,
+      }}
       gl={{
-        antialias: true,
+        antialias: !isMobile,
         alpha: false,
-        powerPreference: 'high-performance',
+        stencil: false,
+        powerPreference: isMobile ? 'low-power' : 'high-performance',
+      }}
+      onCreated={({ gl }) => {
+        gl.domElement.addEventListener(
+          'webglcontextlost',
+          (event) => {
+            event.preventDefault()
+            onContextLost?.()
+          },
+          { once: true }
+        )
       }}
     >
-      <StudioRig onLightingReady={onLightingReady} />
+      <StudioRig isMobile={isMobile} onLightingReady={onLightingReady} />
     </Canvas>
   )
 }

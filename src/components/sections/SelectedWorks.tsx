@@ -124,7 +124,7 @@ export function SelectedWorks({
           <div
             role="tablist"
             aria-label="Filter projects by category"
-            className="flex flex-wrap gap-2"
+            className="flex flex-wrap gap-2 lg:shrink-0 lg:flex-nowrap"
           >
             {(['ALL', ...PROJECT_CATEGORIES] as const).map((cat) => {
               const isActive = activeCategory === cat

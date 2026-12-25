@@ -1,4 +1,12 @@
-import { Component, Suspense, lazy, useEffect, useRef, useState } from 'react'
+import {
+  Component,
+  Suspense,
+  lazy,
+  useEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from 'react'
 import type { ReactNode } from 'react'
 import { motion, useReducedMotion } from 'framer-motion'
 import { cn } from '@/lib/utils'
@@ -15,53 +23,53 @@ function FallbackVolumetricStage({ reducedMotion }: { reducedMotion: boolean }) 
   return (
     <div className="pointer-events-none absolute inset-0 overflow-hidden bg-[#080808]">
       <motion.div
-        initial={{ opacity: reducedMotion ? 0.85 : 0 }}
+        initial={{ opacity: reducedMotion ? 0.9 : 0 }}
         animate={{
-          opacity: reducedMotion ? 0.85 : [0, 0.35, 0.16, 0.78, 0.56, 0.9],
+          opacity: reducedMotion ? 0.9 : [0, 0.45, 0.22, 0.85, 0.65, 0.95],
         }}
         transition={{
-          duration: 1.5,
-          delay: 0.35,
+          duration: 1.4,
+          delay: 0.25,
           times: [0, 0.12, 0.22, 0.4, 0.55, 1],
           ease: 'easeOut',
         }}
-        className="absolute -top-24 left-1/2 h-[88vh] w-[92vw] max-w-[680px] -translate-x-1/2"
+        className="absolute -top-24 left-1/2 h-[88vh] w-[96vw] max-w-[680px] -translate-x-1/2"
         style={{
           background:
-            'conic-gradient(from 180deg at 50% 0%, transparent 142deg, rgba(242,222,192,0.16) 172deg, rgba(197,164,109,0.22) 180deg, rgba(242,222,192,0.16) 188deg, transparent 218deg)',
-          filter: 'blur(22px)',
+            'conic-gradient(from 180deg at 50% 0%, transparent 142deg, rgba(242,222,192,0.22) 172deg, rgba(197,164,109,0.28) 180deg, rgba(242,222,192,0.22) 188deg, transparent 218deg)',
+          filter: 'blur(20px)',
         }}
       />
 
       <motion.div
-        initial={{ opacity: reducedMotion ? 0.6 : 0 }}
-        animate={{ opacity: reducedMotion ? 0.6 : [0, 0.25, 0.12, 0.65] }}
-        transition={{ duration: 1.4, delay: 0.75, ease: 'easeOut' }}
+        initial={{ opacity: reducedMotion ? 0.7 : 0 }}
+        animate={{ opacity: reducedMotion ? 0.7 : [0, 0.35, 0.18, 0.75] }}
+        transition={{ duration: 1.3, delay: 0.55, ease: 'easeOut' }}
         className="absolute -top-20 left-[18%] h-[78vh] w-[62vw] max-w-[460px] -translate-x-1/2 -rotate-12"
         style={{
           background:
-            'conic-gradient(from 180deg at 50% 0%, transparent 152deg, rgba(197,164,109,0.16) 180deg, transparent 208deg)',
-          filter: 'blur(28px)',
+            'conic-gradient(from 180deg at 50% 0%, transparent 152deg, rgba(197,164,109,0.22) 180deg, transparent 208deg)',
+          filter: 'blur(24px)',
         }}
       />
 
       <motion.div
-        initial={{ opacity: reducedMotion ? 0.55 : 0 }}
-        animate={{ opacity: reducedMotion ? 0.55 : [0, 0.2, 0.5] }}
-        transition={{ duration: 1.3, delay: 1.05, ease: 'easeOut' }}
+        initial={{ opacity: reducedMotion ? 0.65 : 0 }}
+        animate={{ opacity: reducedMotion ? 0.65 : [0, 0.28, 0.62] }}
+        transition={{ duration: 1.2, delay: 0.8, ease: 'easeOut' }}
         className="absolute -top-20 right-[18%] h-[78vh] w-[62vw] max-w-[460px] translate-x-1/2 rotate-12"
         style={{
           background:
-            'conic-gradient(from 180deg at 50% 0%, transparent 154deg, rgba(201,211,222,0.12) 180deg, transparent 206deg)',
-          filter: 'blur(28px)',
+            'conic-gradient(from 180deg at 50% 0%, transparent 154deg, rgba(184,203,224,0.18) 180deg, transparent 206deg)',
+          filter: 'blur(24px)',
         }}
       />
 
       <div
-        className="absolute bottom-0 left-1/2 h-40 w-[85vw] max-w-3xl -translate-x-1/2 rounded-full opacity-55"
+        className="absolute bottom-0 left-1/2 h-40 w-[85vw] max-w-3xl -translate-x-1/2 rounded-full opacity-65"
         style={{
           background:
-            'radial-gradient(ellipse at center, rgba(197,164,109,0.14) 0%, rgba(8,8,8,0) 70%)',
+            'radial-gradient(ellipse at center, rgba(197,164,109,0.18) 0%, rgba(8,8,8,0) 70%)',
         }}
       />
     </div>
@@ -99,26 +107,65 @@ function isWebGLAvailable(): boolean {
   }
 }
 
+function subscribeReducedMotion(onStoreChange: () => void): () => void {
+  if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') {
+    return () => {}
+  }
+  const mq = window.matchMedia('(prefers-reduced-motion: reduce)')
+  mq.addEventListener('change', onStoreChange)
+  return () => mq.removeEventListener('change', onStoreChange)
+}
+
+function getReducedMotionSnapshot(): boolean {
+  if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') {
+    return false
+  }
+  return window.matchMedia('(prefers-reduced-motion: reduce)').matches
+}
+
+function useSystemReducedMotion(): boolean {
+  const framerReduced = Boolean(useReducedMotion())
+  const mediaReduced = useSyncExternalStore(
+    subscribeReducedMotion,
+    getReducedMotionSnapshot,
+    () => false
+  )
+  return framerReduced || mediaReduced
+}
+
 export function VolumetricStudio({
   children,
   className,
   onLightingReady,
 }: VolumetricStudioProps) {
   const containerRef = useRef<HTMLDivElement>(null)
-  const prefersReducedMotion = Boolean(useReducedMotion())
-  const [isVisible, setIsVisible] = useState(true)
-  const [useLiteStage, setUseLiteStage] = useState(false)
+  const prefersReducedMotion = useSystemReducedMotion()
+  const [inViewport, setInViewport] = useState(true)
+  const [tabVisible, setTabVisible] = useState(true)
+  const [isMobile, setIsMobile] = useState(() =>
+    typeof window !== 'undefined' ? window.innerWidth < 768 : false
+  )
+  const [webglReady, setWebglReady] = useState(() =>
+    typeof window !== 'undefined' ? isWebGLAvailable() : true
+  )
 
   useEffect(() => {
-    const evaluateDevice = () => {
-      const narrowViewport = window.innerWidth < 640
-      setUseLiteStage(narrowViewport || prefersReducedMotion || !isWebGLAvailable())
+    const onResize = () => {
+      setIsMobile(window.innerWidth < 768)
     }
 
-    evaluateDevice()
-    window.addEventListener('resize', evaluateDevice)
-    return () => window.removeEventListener('resize', evaluateDevice)
-  }, [prefersReducedMotion])
+    onResize()
+    window.addEventListener('resize', onResize, { passive: true })
+    return () => window.removeEventListener('resize', onResize)
+  }, [])
+
+  useEffect(() => {
+    const onVisibilityChange = () => {
+      setTabVisible(!document.hidden)
+    }
+    document.addEventListener('visibilitychange', onVisibilityChange)
+    return () => document.removeEventListener('visibilitychange', onVisibilityChange)
+  }, [])
 
   useEffect(() => {
     const el = containerRef.current
@@ -126,7 +173,7 @@ export function VolumetricStudio({
 
     const observer = new IntersectionObserver(
       ([entry]) => {
-        setIsVisible(entry.isIntersecting)
+        setInViewport(entry.isIntersecting)
       },
       { threshold: 0.05 }
     )
@@ -134,13 +181,17 @@ export function VolumetricStudio({
     return () => observer.disconnect()
   }, [])
 
+  // Only bypass WebGL when reduced motion is requested or WebGL is unsupported/lost
+  const useFallbackStage = prefersReducedMotion || !webglReady
+  const isCanvasActive = inViewport && tabVisible
+
   useEffect(() => {
-    if (useLiteStage) {
-      const timer = window.setTimeout(() => onLightingReady?.(), 1200)
+    if (useFallbackStage) {
+      const timer = window.setTimeout(() => onLightingReady?.(), 900)
       return () => window.clearTimeout(timer)
     }
     return undefined
-  }, [useLiteStage, onLightingReady])
+  }, [useFallbackStage, onLightingReady])
 
   const fallback = <FallbackVolumetricStage reducedMotion={prefersReducedMotion} />
 
@@ -152,16 +203,21 @@ export function VolumetricStudio({
         className
       )}
     >
-      {/* Lazy-loaded 3D WebGL Volumetric Studio or Lightweight Fallback */}
-      <div className="pointer-events-none absolute inset-0 z-0" aria-hidden="true">
-        {useLiteStage ? (
+      {/* 3D WebGL Volumetric Studio active across mobile, tablet, and desktop */}
+      <div
+        className="pointer-events-none absolute inset-0 z-0 h-full w-full"
+        aria-hidden="true"
+      >
+        {useFallbackStage ? (
           fallback
         ) : (
           <WebGLErrorBoundary fallback={fallback}>
             <Suspense fallback={fallback}>
               <VolumetricStudioCanvas
-                isVisible={isVisible}
+                isVisible={isCanvasActive}
+                isMobile={isMobile}
                 onLightingReady={onLightingReady}
+                onContextLost={() => setWebglReady(false)}
               />
             </Suspense>
           </WebGLErrorBoundary>
@@ -171,7 +227,7 @@ export function VolumetricStudio({
       {/* Subtle atmospheric vignette for editorial text legibility */}
       <div
         aria-hidden="true"
-        className="pointer-events-none absolute inset-0 z-[1] bg-[radial-gradient(circle_at_center,transparent_45%,rgba(8,8,8,0.6)_90%,#080808_100%)]"
+        className="pointer-events-none absolute inset-0 z-[1] bg-[radial-gradient(circle_at_center,transparent_48%,rgba(8,8,8,0.58)_92%,#080808_100%)]"
       />
 
       {/* Film-grain texture overlay */}
