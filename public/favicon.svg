@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
+  <rect width="64" height="64" fill="#080808" />
+  <rect x="4" y="4" width="56" height="56" stroke="#C5A46D" stroke-opacity="0.65" stroke-width="1.5" />
+  <path d="M16 14V50M16 14H48M16 50H48" stroke="#F5F3EF" stroke-width="1.5" stroke-opacity="0.35" />
+  <text
+    x="32"
+    y="37"
+    text-anchor="middle"
+    fill="#C5A46D"
+    font-family="Georgia, serif"
+    font-size="16"
+    letter-spacing="2"
+    font-weight="500"
+  >
+    BEF
+  </text>
+</svg>
